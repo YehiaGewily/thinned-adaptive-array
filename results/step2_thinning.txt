@@ -1,0 +1,13 @@
+Step 2 - thinning a 100-element d=0.5 lambda array, sidelobe region |u| >= 0.025
+design                                    elem  fill%    PSLL    HPBW    FNBW       D  D dBi
+Full (uniform, 100 el.)                    100    100  -13.27   1.015   2.292   100.0  20.00
+Random thinning (best of 20k)               78     78  -18.53   1.117   2.684    78.0  18.92
+Genetic algorithm                           78     78  -21.05   1.172   2.952    78.0  18.92
+Convex relaxation + rounding                78     78  -20.37   1.203   3.008    78.0  18.92
+Reweighted-L1 sparse taper (-20 dB)         64     64  -20.00   1.329   3.244    56.6  17.53
+Reweighted-L1 sparse taper (-25 dB)         86     86  -25.00   1.230   3.132    78.8  18.97
+
+GA, 5 runs: PSLL = -20.78, -20.76, -20.83, -20.76, -21.05 dB
+Random, 20k trials at 78 el.: best -18.53, median -13.02, worst -7.28 dB
+Convex LP relaxed bound: -23.56 dB (lower bound for any 0/1 mask with 78 el. on this grid)
+Reweighted-L1 rows use non-uniform amplitudes (sparse taper), not on/off elements.

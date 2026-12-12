@@ -1,0 +1,8 @@
+Step 1 - uniform broadside array, code vs textbook
+        N      d/lam       HPBW    HPBW_tb       FNBW    FNBW_tb     SLL_dB    D_exact  D_numeric   D_tb=2Nd
+       10      0.500     10.209     10.161     23.072     23.074    -12.966     10.000     10.000     10.000
+       10      0.250     20.501     20.403     47.156     47.156    -12.966      5.166      5.166      5.000
+       20      0.500      5.083      5.075     11.480     11.478    -13.188     20.000     20.000     20.000
+      100      0.500      1.015      1.015      2.292      2.292    -13.259    100.000    100.000    100.000
+Textbook SLL for large N: -13.26 dB (N=10 exact value is -12.97 dB).
+D_tb = 2Nd/lambda is the large-N approximation; D_exact uses the closed-form sinc sum.

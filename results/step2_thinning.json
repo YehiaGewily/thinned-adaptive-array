@@ -1,0 +1,62 @@
+[
+  {
+    "design": "Full (uniform, 100 el.)",
+    "elements": 100,
+    "fill_%": 100.0,
+    "PSLL_dB": -13.26784486390424,
+    "HPBW_deg": 1.0152148910002126,
+    "FNBW_deg": 2.2920000000000016,
+    "D": 100.0,
+    "D_dBi": 20.0
+  },
+  {
+    "design": "Random thinning (best of 20k)",
+    "elements": 78,
+    "fill_%": 78.0,
+    "PSLL_dB": -18.52956621797842,
+    "HPBW_deg": 1.1167878778217215,
+    "FNBW_deg": 2.6839999999999975,
+    "D": 78.0,
+    "D_dBi": 18.920946026904804
+  },
+  {
+    "design": "Genetic algorithm",
+    "elements": 78,
+    "fill_%": 78.0,
+    "PSLL_dB": -21.05316633360377,
+    "HPBW_deg": 1.1716581173935623,
+    "FNBW_deg": 2.951999999999998,
+    "D": 78.0,
+    "D_dBi": 18.920946026904804
+  },
+  {
+    "design": "Convex relaxation + rounding",
+    "elements": 78,
+    "fill_%": 78.0,
+    "PSLL_dB": -20.367086249556895,
+    "HPBW_deg": 1.20267342446175,
+    "FNBW_deg": 3.0080000000000098,
+    "D": 78.0,
+    "D_dBi": 18.920946026904804
+  },
+  {
+    "design": "Reweighted-L1 sparse taper (-20 dB)",
+    "elements": 64,
+    "fill_%": 64.0,
+    "PSLL_dB": -19.99999999999995,
+    "HPBW_deg": 1.329122614295514,
+    "FNBW_deg": 3.2439999999999998,
+    "D": 56.6369805094553,
+    "D_dBi": 17.531000917326114
+  },
+  {
+    "design": "Reweighted-L1 sparse taper (-25 dB)",
+    "elements": 86,
+    "fill_%": 86.0,
+    "PSLL_dB": -24.99999999999986,
+    "HPBW_deg": 1.230156546485702,
+    "FNBW_deg": 3.132000000000005,
+    "D": 78.83882916289058,
+    "D_dBi": 18.967401659388162
+  }
+]

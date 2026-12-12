@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thinned array lab</title>
+<meta name="claude:search" content="A real-time adaptive antenna array simulator for thinned linear arrays. You choose element patterns, thin the array live with a genetic algorithm, drag moving jammers onto the radiation pattern and watch MVDR, MPDR and LMS beamformers converge snapshot by snapshot, with constellations, SINR over time and symbol error rate. An experiments tab checks the simulation against Reed-Mallett-Brennan theory, jammer-angle sweeps and pointing-error self-nulling, like a radar signal-processing lab bench.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0e2f50;--deep:#08203a;--line:rgba(143,211,255,.18);--ink:#fff;--mute:#a9c3db;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(14px,2.4vw,32px);padding-inline:max(3vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0}
+h2{font-weight:600;font-size:16px;margin:0 0 8px}
+p{margin:0}
+.mute{color:var(--mute)}
+button,select,input{font:inherit;color:var(--ink)}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#123a61;cursor:pointer}
+button:hover{background:#174872}button.on{background:var(--sky);color:#0a2540;border-color:var(--sky)}
+button.hot{background:var(--pink);border-color:var(--pink);color:#0a2540;font-weight:600}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+input[type=number],select{min-height:44px;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 10px;width:100%}
+input[type=range]{width:100%;accent-color:var(--sky);min-height:30px}
+label{display:block;font-size:14px;color:var(--mute)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}.chk input{width:20px;height:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.hint{font-size:13px;color:var(--mute)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}.key i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 36px;align-items:flex-end;justify-content:space-between}
+.stats{display:flex;flex-wrap:wrap;gap:8px 26px}
+.stat b{display:block;font-weight:300;font-size:clamp(24px,3vw,34px);line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.acc b{color:var(--pink)}
+nav{display:flex;gap:8px;margin-top:14px}
+</style>
+<header class="band" style="padding-bottom:6px">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Thinned array lab</h1>
+        <p class="mute" style="margin-top:6px">Real-time adaptive beamforming on a thinned linear array · Antenna Theory project, Gewily &amp; Farag</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sEl">–</b><span>active elements</span></div>
+        <div class="stat"><b id="sPs">–</b><span>peak sidelobe</span></div>
+        <div class="stat"><b id="sHp">–</b><span>HPBW</span></div>
+        <div class="stat"><b id="sD">–</b><span>directivity</span></div>
+        <div class="stat acc"><b id="sSi">–</b><span>adaptive SINR (live)</span></div>
+      </div>
+    </div>
+    <nav class="seg" aria-label="Views"><button id="tLive" class="on">Live simulation</button><button id="tExp">Experiments vs theory</button></nav>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+@media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
+.pw{position:relative;height:clamp(290px,44vh,470px)}
+#plot{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#strip{width:100%;height:48px;display:block;cursor:pointer}
+.lower{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:700px){.lower{grid-template-columns:minmax(0,1fr)}}
+#sinrc{width:100%;height:200px;display:block}
+.cons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cons canvas{width:100%;aspect-ratio:1;display:block;background:var(--deep);border-radius:10px}
+.cons p{font-size:13px;color:var(--mute);margin-top:4px;text-align:center}
+aside{display:grid;gap:14px}
+aside section{border-top:1px solid var(--line);padding-top:12px}
+aside section:first-child{border-top:0;padding-top:0}
+.jr{display:grid;grid-template-columns:26px minmax(0,1fr) 62px 62px 40px;gap:6px;align-items:center;margin-top:6px}
+.jr input[type=number]{min-height:38px;padding:0 6px}
+.jr button{min-height:38px;padding:0}
+.jn{font-size:12px;color:var(--mute);grid-column:2/-1;margin-top:-4px}
+.status{font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.status b{color:var(--pink);font-weight:600}
+</style>
+<main class="band" id="live" style="padding-top:8px">
+<div class="wrap main">
+  <div>
+    <section class="card">
+      <div class="bar" style="margin-bottom:8px">
+        <div class="seg"><button id="vCart" class="on">dB plot</button><button id="vPol">Polar</button></div>
+        <div class="seg"><button id="zFull" class="on">0–180°</button><button id="zBeam">Zoom beam</button></div>
+        <select id="floor" aria-label="dB floor" style="width:auto"><option value="-40">floor −40 dB</option><option value="-60" selected>floor −60 dB</option><option value="-80">floor −80 dB</option></select>
+      </div>
+      <div class="key" style="margin-bottom:4px"><span><i style="background:var(--sky)"></i>conventional (fixed) beam</span><span><i style="background:var(--pink)"></i>adaptive beam, live</span><span><i style="background:#fff;opacity:.5"></i>element pattern</span><span><i style="background:var(--pink);height:8px;width:8px;border-radius:50%"></i>jammer (drag · double-click removes · click plot adds)</span></div>
+      <div class="pw"><canvas id="plot" aria-label="Radiation pattern"></canvas></div>
+      <canvas id="strip" aria-label="Element map" style="margin-top:8px"></canvas>
+      <p class="hint" style="margin-top:4px"><span id="design"></span> Click an element to switch it on or off.</p>
+    </section>
+    <div class="lower">
+      <section class="card">
+        <h2>Output SINR vs time</h2>
+        <div class="key"><span><i style="background:#fff"></i>optimum (max-SINR bound)</span><span><i style="background:var(--pink)"></i>adaptive</span><span><i style="background:var(--sky)"></i>conventional</span></div>
+        <canvas id="sinrc" aria-label="SINR over time"></canvas>
+      </section>
+      <section class="card">
+        <h2>Beamformer output, QPSK</h2>
+        <div class="cons"><div><canvas id="cC" aria-label="Conventional constellation"></canvas><p id="serC">conventional</p></div><div><canvas id="cA" aria-label="Adaptive constellation"></canvas><p id="serA">adaptive</p></div></div>
+      </section>
+    </div>
+  </div>
+
+  <aside class="card">
+    <section>
+      <div class="bar"><button id="play" class="hot" style="min-width:96px">Pause</button><button id="reset">Reset adaptation</button></div>
+      <div class="g2" style="margin-top:8px">
+        <div><label for="spf">Snapshots / frame</label><select id="spf"><option value="5">5 (slow motion)</option><option value="20">20</option><option value="60" selected>60</option><option value="200">200</option></select></div>
+        <div><label>Simulated snapshots</label><p id="clock" style="font-size:20px;font-variant-numeric:tabular-nums;margin-top:6px">0</p></div>
+      </div>
+      <p class="status" id="status" style="margin-top:8px"></p>
+    </section>
+    <section>
+      <h2>Adaptive processor</h2>
+      <label for="alg">Algorithm</label>
+      <select id="alg">
+        <option value="smi" selected>Sample-matrix MVDR (exponential window)</option>
+        <option value="lms">Frost constrained LMS</option>
+        <option value="oracle">Optimum (true covariance, benchmark)</option>
+        <option value="conv">Off (conventional beam only)</option>
+      </select>
+      <div class="g3" style="margin-top:8px">
+        <div><label for="win">Window</label><select id="win"><option value="100">100</option><option value="300">300</option><option value="1000" selected>1000</option><option value="3000">3000</option></select></div>
+        <div><label for="load">Loading</label><select id="load"><option value="-99">off</option><option value="0">0 dB</option><option value="10" selected>10 dB</option><option value="20">20 dB</option></select></div>
+        <div><label for="mu">LMS μ</label><select id="mu"><option value="0.01">0.01</option><option value="0.05" selected>0.05</option><option value="0.2">0.2</option><option value="0.5">0.5</option></select></div>
+      </div>
+      <label class="chk" style="margin-top:8px"><input id="mpdr" type="checkbox" checked> Training data contains the desired signal (MPDR)</label>
+      <p class="hint" style="margin-top:4px">With the signal in the training data, sample-matrix MVDR needs roughly N·SINR snapshots instead of about 2N, so a few dB of loss is expected. Untick to train on signal-free data. LMS converges slowly when jammers are strong, because the eigenvalue spread is large.</p>
+    </section>
+    <section>
+      <h2>Signal</h2>
+      <div class="g2">
+        <div><label for="snr">SNR per element (dB)</label><input id="snr" type="number" min="-20" max="30" step="1" value="0"></div>
+        <div><label for="perr">Pointing error (°)</label><input id="perr" type="number" min="-3" max="3" step="0.05" value="0"></div>
+      </div>
+      <label for="th0" style="margin-top:6px">Steering angle θ₀ = <span id="th0v">90</span>°</label>
+      <input id="th0" type="range" min="10" max="170" step="0.5" value="90">
+    </section>
+    <section>
+      <h2>Jammers</h2>
+      <div class="jr hint" style="margin-top:0"><span></span><span>angle</span><span>INR dB</span><span>°/k snap</span><span></span></div>
+      <div id="jlist"></div>
+      <button id="jAdd" style="margin-top:8px">Add jammer</button>
+    </section>
+    <section>
+      <h2>Array design</h2>
+      <div class="g2">
+        <div><label for="N">Elements N</label><input id="N" type="number" min="10" max="160" step="2" value="100"></div>
+        <div><label for="d">Spacing d/λ</label><input id="d" type="number" min="0.1" max="1.5" step="0.05" value="0.5"></div>
+      </div>
+      <div class="g2" style="margin-top:8px">
+        <div><label for="elem">Element</label><select id="elem"><option value="iso">Isotropic</option><option value="hw" selected>Half-wave dipole (collinear)</option><option value="short">Short dipole (collinear)</option></select></div>
+        <div><label for="pre">Design</label><select id="pre"><option value="">custom</option><option value="full">Full uniform</option><option value="ga" selected>GA, 78 el. (Python)</option><option value="rnd">Random, 78 el. (Python)</option><option value="cvx">Convex, 78 el. (Python)</option><option value="l1">L1 taper, 64 el. (Python)</option></select></div>
+      </div>
+      <div class="bar" style="margin-top:8px"><button id="bGA">Run GA thinning live</button><label class="chk"><input id="sym" type="checkbox" checked> symmetric</label></div>
+      <p class="hint" id="optlog" style="margin-top:4px"></p>
+    </section>
+  </aside>
+</div>
+</main>
+
+<style>
+#exp{display:none}
+.xg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px}
+.xg canvas{width:100%;height:250px;display:block;margin-top:6px}
+.xg .q{font-size:20px;font-weight:300;line-height:1.25;margin-bottom:6px}
+.xg .res{font-size:14px;margin-top:8px;min-height:3em}.xg .res b{color:var(--pink);font-weight:600}
+.th{font-size:13px;color:var(--mute);margin-top:6px}
+</style>
+<main class="band" id="exp" style="padding-top:8px">
+<div class="wrap">
+  <p class="mute" style="max-width:70ch;margin-bottom:14px">Each experiment uses the array, element pattern, steering angle and jammers currently set in the live view, and checks the simulation against closed-form theory.</p>
+  <div class="xg">
+    <section class="card">
+      <p class="q">How many snapshots does sample-matrix MVDR need?</p>
+      <div class="bar"><button id="x1" class="hot">Run 20 Monte Carlo trials per K</button></div>
+      <div class="key" style="margin-top:8px"><span><i style="background:#fff"></i>RMB theory (K+2−N)/(K+1)</span><span><i style="background:var(--pink)"></i>simulated, no loading</span><span><i style="background:var(--sky)"></i>simulated, 10 dB loading</span></div>
+      <canvas id="c1" aria-label="SINR loss vs snapshots"></canvas>
+      <p class="res" id="r1">Not run yet.</p>
+      <p class="th">Reed, Mallett &amp; Brennan, IEEE Trans. AES, 1974: with K signal-free snapshots and N adaptive elements, the mean normalised SINR is (K+2−N)/(K+1); about 2N snapshots give −3 dB.</p>
+    </section>
+    <section class="card">
+      <p class="q">Where does a jammer hurt the thinned array, and does adaptation fix it?</p>
+      <div class="bar"><button id="x2" class="hot">Sweep one jammer over 0–180°</button></div>
+      <div class="key" style="margin-top:8px"><span><i style="background:var(--sky)"></i>thinned, conventional</span><span><i style="background:rgba(255,255,255,.55)"></i>full, conventional</span><span><i style="background:var(--pink)"></i>thinned, optimum</span><span><i style="background:#fff"></i>full, optimum</span></div>
+      <canvas id="c2" aria-label="SINR vs jammer angle"></canvas>
+      <p class="res" id="r2">Not run yet.</p>
+      <p class="th">Closed form (Woodbury): SINR_opt = SNR·[a₀ᴴa₀ − INR|a₀ᴴaⱼ|²/(1+INR·aⱼᴴaⱼ)]. The full and thinned optimum curves differ by the array gain 10·log₁₀(N_full/N_thin), not by thinning itself.</p>
+    </section>
+    <section class="card">
+      <p class="q">What happens when the beam is pointed slightly wrong?</p>
+      <div class="bar"><select id="x3snr" aria-label="Experiment SNR" style="width:auto"><option value="0">SNR 0 dB</option><option value="10" selected>SNR 10 dB</option><option value="20">SNR 20 dB</option></select><button id="x3" class="hot">Sweep pointing error</button></div>
+      <div class="key" style="margin-top:8px"><span><i style="background:#fff"></i>MVDR (signal-free training)</span><span><i style="background:var(--pink)"></i>MPDR (signal in training)</span><span><i style="background:var(--sky)"></i>MPDR + 10 dB loading</span><span><i style="background:rgba(255,255,255,.4)"></i>conventional</span></div>
+      <canvas id="c3" aria-label="SINR vs pointing error"></canvas>
+      <p class="res" id="r3">Not run yet.</p>
+      <p class="th">Cox, JASA 1973: when the desired signal is in the training data and the steering vector is slightly wrong, MPDR treats the signal as interference and nulls it. Diagonal loading trades nulling depth for robustness.</p>
+    </section>
+  </div>
+</div>
+</main>
+
+<style>
+.eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px 28px;font-size:15px;color:var(--mute)}.eq b{color:var(--ink);font-weight:600}
+</style>
+<section class="band" style="background:var(--deep)">
+<div class="wrap">
+  <h2>Model</h2>
+  <div class="eq">
+    <p><b>Steering vector.</b> aₙ(θ) = g(θ)·e^{j2πxₙcosθ}, with the element pattern g(θ) = 1, sinθ (short dipole) or cos(½π cosθ)/sinθ (half-wave dipole). The total pattern is g(θ)·AF(θ) by pattern multiplication.</p>
+    <p><b>Snapshot.</b> x = a(θ₀+δ)s + Σⱼ a(θⱼ)jⱼ + n: QPSK signal s, complex-Gaussian jammers jⱼ, unit-power thermal noise n. δ is the pointing error.</p>
+    <p><b>Sample-matrix MVDR.</b> R̂ ← λR̂ + (1−λ)xxᴴ with λ = 1 − 1/window, then w = (R̂+LI)⁻¹a₀ / a₀ᴴ(R̂+LI)⁻¹a₀. L is the diagonal loading.</p>
+    <p><b>Frost LMS.</b> w ← P[w − μ·x y*/‖x‖²] + a₀/‖a₀‖², which keeps wᴴa₀ = 1. One complex multiply-add per element per snapshot.</p>
+    <p><b>SINR.</b> SNR·|wᴴa_s|² / (‖w‖² + Σⱼ INRⱼ|wᴴaⱼ|²), evaluated with the true covariance. The bound is SNR·a_sᴴR⁻¹a_s.</p>
+    <p><b>Directivity.</b> D = 2|F|²max / ∫₀^π |F(θ)|² sinθ dθ, integrated numerically on a 0.01° grid. For isotropic elements at λ/2 spacing it equals the element count.</p>
+  </div>
+</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const TAU=2*Math.PI,RAD=Math.PI/180;
+const PY={
+  ga:'11111111111111111111111111110101010110100100110011',
+  rnd:'11111111111111110111011110111011111000101111101001',
+  cvx:'11111111111111111111111111111110110100100010000111',
+  l1:[0.6724,1,0.5882,0.8052,0.7112,0,0.7735,0.8946,0,0.7293,0.7225,0,0.759,0,0.4065,0,0.8082,0.758,0,0.8465,0.5437,0.9712,0.5234,0.6119,0.1698,0.5912,0.6936,0.7937,0,0,0,0.5413,0.4661,0.457,0.5809,0.712,0,0,0.2595,0.3374,0,0,0.222,0.2473,0,0,0,0.2855,0,0]
+};
+const S={N:100,d:0.5,elem:'hw',th0:90,sym:true,u0:0.025,view:'cart',zoom:false,floor:-60,
+  snr:0,perr:0,jam:[{t:72,inr:30,rate:0},{t:97,inr:30,rate:0},{t:130,inr:30,rate:4}],
+  alg:'smi',win:1000,load:10,mu:0.05,mpdr:true,spf:60,playing:true,label:'GA, 78 elements (from Python)',tab:'live'};
+let amp=new Float64Array(100);
+
+/* ---------- small numerics ---------- */
+const db=v=>20*Math.log10(Math.max(v,1e-15)),pdb=v=>10*Math.log10(Math.max(v,1e-15));
+const fmt=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'–';
+function mkrng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rnd=mkrng(12345),spare=null;
+function randn(){if(spare!==null){const v=spare;spare=null;return v}let u=rnd()||1e-12,v=rnd();const r=Math.sqrt(-2*Math.log(u));spare=r*Math.sin(TAU*v);return r*Math.cos(TAU*v)}
+function csolve(n,A0r,A0i,b0r,b0i){
+  const Ar=Float64Array.from(A0r),Ai=Float64Array.from(A0i),br=Float64Array.from(b0r),bi=Float64Array.from(b0i);
+  for(let k=0;k<n;k++){
+    let p=k,best=-1;for(let r=k;r<n;r++){const m=Ar[r*n+k]**2+Ai[r*n+k]**2;if(m>best){best=m;p=r}}
+    if(p!==k){for(let c=0;c<n;c++){let t=Ar[k*n+c];Ar[k*n+c]=Ar[p*n+c];Ar[p*n+c]=t;t=Ai[k*n+c];Ai[k*n+c]=Ai[p*n+c];Ai[p*n+c]=t}let t=br[k];br[k]=br[p];br[p]=t;t=bi[k];bi[k]=bi[p];bi[p]=t}
+    const pr=Ar[k*n+k],pi=Ai[k*n+k],pm=pr*pr+pi*pi,ir=pr/pm,ii=-pi/pm;
+    for(let r=k+1;r<n;r++){const ar=Ar[r*n+k],ai=Ai[r*n+k];if(ar===0&&ai===0)continue;const fr=ar*ir-ai*ii,fi=ar*ii+ai*ir;const ro=r*n,ko=k*n;
+      for(let c=k;c<n;c++){const xr=Ar[ko+c],xi=Ai[ko+c];Ar[ro+c]-=fr*xr-fi*xi;Ai[ro+c]-=fr*xi+fi*xr}
+      br[r]-=fr*br[k]-fi*bi[k];bi[r]-=fr*bi[k]+fi*br[k]}
+  }
+  const xr=new Float64Array(n),xi=new Float64Array(n);
+  for(let k=n-1;k>=0;k--){let sr=br[k],si=bi[k];const ko=k*n;for(let c=k+1;c<n;c++){sr-=Ar[ko+c]*xr[c]-Ai[ko+c]*xi[c];si-=Ar[ko+c]*xi[c]+Ai[ko+c]*xr[c]}
+    const pr=Ar[ko+k],pi=Ai[ko+k],pm=pr*pr+pi*pi;xr[k]=(sr*pr+si*pi)/pm;xi[k]=(si*pr-sr*pi)/pm}
+  return[xr,xi];
+}
+/* w^H a  (complex) */
+function wha(wr,wi,ar,ai){let sr=0,si=0;for(let p=0;p<wr.length;p++){sr+=wr[p]*ar[p]+wi[p]*ai[p];si+=wr[p]*ai[p]-wi[p]*ar[p]}return[sr,si]}
+const mag2=([r,i])=>r*r+i*i;
+
+/* ---------- geometry, element pattern, steering ---------- */
+function EF(th,elem=S.elem){const t=th*RAD,s=Math.sin(t),c=Math.cos(t);
+  if(elem==='short')return Math.abs(s);
+  if(elem==='hw')return s<1e-9?0:Math.abs(Math.cos(Math.PI/2*c)/s);
+  return 1}
+const xpos=i=>(i-(S.N-1)/2)*S.d;
+let G=null; /* derived per design */
+function steer(th,xs=G.xs){const n=xs.length,r=new Float64Array(n),im=new Float64Array(n),g=EF(th),u=Math.cos(th*RAD);for(let p=0;p<n;p++){const ph=TAU*xs[p]*u;r[p]=g*Math.cos(ph);im[p]=g*Math.sin(ph)}return[r,im]}
+function fromHalf(h){const M=h.length;S.N=2*M;amp=new Float64Array(2*M);for(let i=0;i<2*M;i++)amp[i]=+(i<M?h[M-1-i]:h[i-M])}
+
+/* ---------- patterns ---------- */
+const NF=18001,THF=new Float64Array(NF),CUF=new Float64Array(NF);for(let i=0;i<NF;i++){THF[i]=i*0.01;CUF[i]=Math.cos(THF[i]*RAD)}
+const ND=3601,THD=new Float64Array(ND),CUD=new Float64Array(ND);for(let i=0;i<ND;i++){THD[i]=i*0.05;CUD[i]=Math.cos(THD[i]*RAD)}
+let EFF=null,EFD=null;
+function efGrids(){EFF=new Float64Array(NF);EFD=new Float64Array(ND);for(let i=0;i<NF;i++)EFF[i]=EF(THF[i]);for(let i=0;i<ND;i++)EFD[i]=EF(THD[i])}
+/* |sum c_n e^{j2pi x_n u}| * g(theta) on a grid, Horner over the full uniform grid */
+function pattern(cr,ci,CU,EFg){const N=cr.length,NG=CU.length,out=new Float64Array(NG);
+  for(let g=0;g<NG;g++){const ph=TAU*S.d*CU[g],zr=Math.cos(ph),zi=Math.sin(ph);let sr=cr[N-1],si=ci[N-1];
+    for(let n=N-2;n>=0;n--){const t=sr*zr-si*zi;si=sr*zi+si*zr+ci[n];sr=t+cr[n]}
+    out[g]=Math.hypot(sr,si)*EFg[g]}
+  return out}
+function metrics(P){
+  let mx=0,ip=0;for(let i=0;i<NF;i++)if(P[i]>mx){mx=P[i];ip=i}
+  const p=i=>P[i]/mx;let L=ip;while(L>0&&p(L-1)<=p(L))L--;let R=ip;while(R<NF-1&&p(R+1)<=p(R))R++;
+  const hp=dir=>{let i=ip;const lim=Math.SQRT1_2;while(i+dir>=0&&i+dir<NF&&p(i+dir)>=lim)i+=dir;if(i+dir<0||i+dir>=NF)return THF[i];const a=p(i),b=p(i+dir);return THF[i]+dir*0.01*(a-lim)/(a-b)};
+  let sl=0;for(let i=0;i<NF;i++)if((i<L||i>R)&&P[i]>sl)sl=P[i];
+  let integ=0;for(let i=1;i<NF;i++){const a=P[i-1]**2*Math.sin(THF[i-1]*RAD),b=P[i]**2*Math.sin(THF[i]*RAD);integ+=(a+b)/2*0.01*RAD}
+  return{hpbw:Math.abs(hp(1)-hp(-1)),fnbw:THF[R]-THF[L],psll:sl>0?db(sl/mx):-Infinity,D:2*mx*mx/integ};
+}
+
+/* ---------- design rebuild ---------- */
+let MQ=null,PQ=null;
+function rebuild(){
+  efGrids();
+  const idx=[];for(let i=0;i<S.N;i++)if(amp[i]>0)idx.push(i);
+  const n=idx.length,xs=Float64Array.from(idx,xpos),tp=Float64Array.from(idx,i=>amp[i]);
+  G={idx,n,xs,tp};
+  if(!n){MQ=null;PQ=null;return}
+  const [a0r,a0i]=steer(S.th0);let den=0;for(let p=0;p<n;p++)den+=tp[p]*(a0r[p]**2+a0i[p]**2);
+  const wcr=new Float64Array(n),wci=new Float64Array(n);for(let p=0;p<n;p++){wcr[p]=tp[p]*a0r[p]/den;wci[p]=tp[p]*a0i[p]/den}
+  Object.assign(G,{a0r,a0i,wcr,wci});
+  const cr=new Float64Array(S.N),ci=new Float64Array(S.N);idx.forEach((g,p)=>{cr[g]=wcr[p];ci[g]=-wci[p]});
+  MQ=metrics(pattern(cr,ci,CUF,EFF));PQ=pattern(cr,ci,CUD,EFD);
+  $('sEl').textContent=`${n}/${S.N}`;$('sPs').textContent=`${fmt(MQ.psll)} dB`;$('sHp').textContent=`${fmt(MQ.hpbw,3)}°`;$('sD').textContent=`${fmt(pdb(MQ.D))} dBi`;
+  const elName={iso:'isotropic',hw:'half-wave dipoles',short:'short dipoles'}[S.elem];
+  $('design').textContent=`${S.label} · ${elName} · FNBW ${fmt(MQ.fnbw,3)}° · D = ${fmt(MQ.D,1)}.`;
+  resetAdapt();save();
+}
+
+/* ---------- live adaptive simulation ---------- */
+let A=null;
+function resetAdapt(){
+  if(!G||!G.n){A=null;return}
+  const n=G.n,Rr=new Float64Array(n*n),Ri=new Float64Array(n*n);for(let p=0;p<n;p++)Rr[p*n+p]=1;
+  A={Rr,Ri,wr:Float64Array.from(G.wcr),wi:Float64Array.from(G.wci),k:0,hist:[],yc:new Float32Array(1200),ya:new Float32Array(1200),tx:new Int8Array(600),yp:0,PA:null,sinr:{}};
+  rnd=mkrng(12345);spare=null;
+}
+function scene(){ /* steering vectors for this frame */
+  const as=steer(S.th0+S.perr);const J=S.jam.map(j=>steer(j.t));return{as,J}}
+function trainingR(sc,withSig,snr){ /* exact covariance of the training data */
+  const n=G.n,Rr=new Float64Array(n*n),Ri=new Float64Array(n*n);
+  for(let p=0;p<n;p++)Rr[p*n+p]=1;
+  const add=([vr,vi],g)=>{for(let p=0;p<n;p++)for(let q=0;q<n;q++){Rr[p*n+q]+=g*(vr[p]*vr[q]+vi[p]*vi[q]);Ri[p*n+q]+=g*(vi[p]*vr[q]-vr[p]*vi[q])}};
+  sc.J.forEach((v,j)=>add(v,10**(S.jam[j].inr/10)));
+  if(withSig)add(sc.as,snr);
+  return[Rr,Ri];
+}
+function sinrOf(wr,wi,sc,snr){const g=mag2(wha(wr,wi,sc.as[0],sc.as[1]));let pw=0;for(let p=0;p<wr.length;p++)pw+=wr[p]**2+wi[p]**2;sc.J.forEach((v,j)=>pw+=10**(S.jam[j].inr/10)*mag2(wha(wr,wi,v[0],v[1])));return snr*g/pw}
+function mvdrW(Rr,Ri,load){const n=G.n,Lr=Float64Array.from(Rr);for(let p=0;p<n;p++)Lr[p*n+p]+=load+1e-9;let [wr,wi]=csolve(n,Lr,Ri,G.a0r,G.a0i);const [gr,gi]=wha(G.a0r,G.a0i,wr,wi);const gm=gr*gr+gi*gi;for(let p=0;p<n;p++){const r=(wr[p]*gr+wi[p]*gi)/gm,i=(wi[p]*gr-wr[p]*gi)/gm;wr[p]=r;wi[p]=i}return[wr,wi]}
+
+function stepSim(){
+  const n=G.n,sc=scene(),snr=10**(S.snr/10),sq=Math.sqrt(snr/2),h=Math.SQRT1_2;
+  const J=sc.J,nj=J.length,sj=S.jam.map(j=>Math.sqrt(10**(j.inr/10)/2));
+  const [asr,asi]=sc.as,lam=1-1/S.win,om=1-lam;
+  const xr=new Float64Array(n),xi=new Float64Array(n),tr=new Float64Array(n),ti=new Float64Array(n),gr=new Float64Array(nj),gi=new Float64Array(nj);
+  const {Rr,Ri}=A;let {wr,wi}=A;
+  const a0n=G.a0r.reduce((s,v,p)=>s+v*v+G.a0i[p]**2,0);
+  for(let k=0;k<S.spf;k++){
+    const br=rnd()<.5?-1:1,bi=rnd()<.5?-1:1,s_r=br*sq,s_i=bi*sq;
+    for(let j=0;j<nj;j++){gr[j]=sj[j]*randn();gi[j]=sj[j]*randn()}
+    let xx=0;
+    for(let p=0;p<n;p++){
+      let vr=h*randn(),vi=h*randn();
+      for(let j=0;j<nj;j++){const [ar,ai]=J[j];vr+=ar[p]*gr[j]-ai[p]*gi[j];vi+=ar[p]*gi[j]+ai[p]*gr[j]}
+      tr[p]=vr;ti[p]=vi;
+      xr[p]=vr+asr[p]*s_r-asi[p]*s_i;xi[p]=vi+asr[p]*s_i+asi[p]*s_r;
+    }
+    const ur=S.mpdr?xr:tr,ui=S.mpdr?xi:ti;
+    /* outputs */
+    const ya=wha(wr,wi,xr,xi),yc=wha(G.wcr,G.wci,xr,xi),norm=1/Math.sqrt(snr);
+    const o=(A.yp%600);A.ya[2*o]=ya[0]*norm;A.ya[2*o+1]=ya[1]*norm;A.yc[2*o]=yc[0]*norm;A.yc[2*o+1]=yc[1]*norm;A.tx[o]=(br>0?1:0)+(bi>0?2:0);A.yp++;
+    /* adaptation */
+    if(S.alg==='smi'){
+      for(let p=0;p<n;p++){const pr=ur[p],pi=ui[p],po=p*n;for(let q=p;q<n;q++){Rr[po+q]=lam*Rr[po+q]+om*(pr*ur[q]+pi*ui[q]);Ri[po+q]=lam*Ri[po+q]+om*(pi*ur[q]-pr*ui[q])}}
+    }else if(S.alg==='lms'){
+      const [yr,yi]=wha(wr,wi,ur,ui);xx=0;for(let p=0;p<n;p++)xx+=ur[p]**2+ui[p]**2;const m=S.mu/(xx+1e-12);
+      /* w' = w - mu x conj(y) */
+      for(let p=0;p<n;p++){const r=ur[p]*yr+ui[p]*yi,i=ui[p]*yr-ur[p]*yi;wr[p]-=m*r;wi[p]-=m*i}
+      /* project onto w^H a0 = 1 */
+      const [cr,ci]=wha(G.a0r,G.a0i,wr,wi);const er=cr-1,ei=ci;
+      for(let p=0;p<n;p++){wr[p]-=(G.a0r[p]*er-G.a0i[p]*ei)/a0n;wi[p]-=(G.a0r[p]*ei+G.a0i[p]*er)/a0n}
+    }
+    A.k++;
+  }
+  if(S.alg==='smi'){for(let p=0;p<n;p++)for(let q=0;q<p;q++){Rr[p*n+q]=Rr[q*n+p];Ri[p*n+q]=-Ri[q*n+p]}[wr,wi]=mvdrW(Rr,Ri,S.load<-50?0:10**(S.load/10))}
+  else if(S.alg==='oracle'){const [Tr,Ti]=trainingR(sc,S.mpdr,snr);[wr,wi]=mvdrW(Tr,Ti,0)}
+  else if(S.alg==='conv'){wr=Float64Array.from(G.wcr);wi=Float64Array.from(G.wci)}
+  A.wr=wr;A.wi=wi;
+  /* true SINRs */
+  const [Ir,Ii]=trainingR(sc,false,0),[zr,zi]=csolve(n,Ir,Ii,asr,asi);const opt=snr*wha(asr,asi,zr,zi)[0];
+  const sa=sinrOf(wr,wi,sc,snr),scv=sinrOf(G.wcr,G.wci,sc,snr);
+  A.sinr={a:pdb(sa),c:pdb(scv),o:pdb(opt)};A.hist.push([A.k,A.sinr.a,A.sinr.c,A.sinr.o]);if(A.hist.length>900)A.hist.shift();
+  A.nulls=sc.J.map(v=>pdb(mag2(wha(wr,wi,v[0],v[1]))/mag2(wha(wr,wi,G.a0r,G.a0i))));
+  const cr=new Float64Array(S.N),ci=new Float64Array(S.N);G.idx.forEach((g,p)=>{cr[g]=wr[p];ci[g]=-wi[p]});A.PA=pattern(cr,ci,CUD,EFD);
+}
+function moveJammers(){S.jam.forEach(j=>{if(!j.rate)return;j.t+=j.rate*S.spf/1000;if(j.t>178){j.t=178;j.rate=-Math.abs(j.rate)}if(j.t<2){j.t=2;j.rate=Math.abs(j.rate)}})}
+function ser(){let ea=0,ec=0;const m=Math.min(A.yp,600);for(let o=0;o<m;o++){const t=A.tx[o],ba=(A.ya[2*o]>0?1:0)+(A.ya[2*o+1]>0?2:0),bc=(A.yc[2*o]>0?1:0)+(A.yc[2*o+1]>0?2:0);if(ba!==t)ea++;if(bc!==t)ec++}return m?[ea/m,ec/m]:[0,0]}
+
+/* ---------- drawing ---------- */
+const C={grid:'rgba(143,211,255,.14)',txt:'#a9c3db',sky:'#8fd3ff',pink:'#ff5c8a',white:'#ffffff',deep:'#08203a'};
+function sizeCanvas(cv){const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;const W=Math.max(10,r.width),H=Math.max(10,r.height);if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.font='12px "Hanken Grotesk",sans-serif';return[c,W,H]}
+let geo=null;
+function drawPlot(){S.view==='cart'?drawCart():drawPolar()}
+function trace(c,P,col,w,X,Y,t1,t2,step,W0,dash){
+  if(!P)return;let mx=0;for(const v of P)mx=Math.max(mx,v);c.strokeStyle=col;c.lineWidth=w;c.setLineDash(dash||[]);c.beginPath();
+  const i1=Math.round(t1/step),i2=Math.round(t2/step),px=Math.max(1,Math.floor(W0)),per=(i2-i1)/px;let first=true;
+  for(let x=0;x<px;x++){const a=Math.floor(i1+x*per),b=Math.max(a+1,Math.floor(i1+(x+1)*per));let lo=Infinity,hi=-Infinity;for(let i=a;i<b&&i<P.length;i++){const v=db(P[i]/mx);if(v<lo)lo=v;if(v>hi)hi=v}
+    const xx=X(t1)+x;if(first){c.moveTo(xx,Y(hi));first=false}else c.lineTo(xx,Y(hi));c.lineTo(xx,Y(lo))}
+  c.stroke();c.setLineDash([])}
+function drawCart(){
+  const [c,W,H]=sizeCanvas($('plot'));const L=44,R=10,T=26,B=28,fl=S.floor;
+  const [t1,t2]=S.zoom?[Math.max(0,S.th0-20),Math.min(180,S.th0+20)]:[0,180];
+  const X=t=>L+(t-t1)/(t2-t1)*(W-L-R),Y=v=>T+Math.min(1,Math.max(0,v/fl))*(H-T-B);geo={L,R,t1,t2,X};
+  for(let v=0;v>=fl;v-=10){c.strokeStyle=C.grid;c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-R,Y(v));c.stroke();c.fillStyle=C.txt;c.textAlign='right';c.fillText(v,L-6,Y(v)+4)}
+  const st=S.zoom?5:30;c.textAlign='center';for(let t=Math.ceil(t1/st)*st;t<=t2;t+=st){c.strokeStyle=C.grid;c.beginPath();c.moveTo(X(t),T);c.lineTo(X(t),H-B);c.stroke();c.fillStyle=C.txt;c.fillText(t+'°',X(t),H-B+17)}
+  if(S.elem!=='iso'){c.strokeStyle='rgba(255,255,255,.45)';c.setLineDash([3,4]);c.lineWidth=1;c.beginPath();for(let i=Math.round(t1/0.05);i<=Math.round(t2/0.05);i+=4){const v=db(EFD[i]);i===Math.round(t1/0.05)?c.moveTo(X(THD[i]),Y(v)):c.lineTo(X(THD[i]),Y(v))}c.stroke();c.setLineDash([])}
+  const adaptOn=A&&A.PA&&S.alg!=='conv';
+  trace(c,PQ,adaptOn?'rgba(143,211,255,.55)':C.sky,adaptOn?1:1.4,X,Y,t1,t2,0.05,W-L-R);
+  if(adaptOn)trace(c,A.PA,C.pink,1.3,X,Y,t1,t2,0.05,W-L-R);
+  if(MQ){c.setLineDash([5,4]);c.strokeStyle=C.sky;c.lineWidth=1;c.beginPath();c.moveTo(L,Y(MQ.psll));c.lineTo(W-R,Y(MQ.psll));c.stroke();c.setLineDash([]);c.fillStyle=C.txt;c.textAlign='left';c.fillText(`design PSLL ${fmt(MQ.psll)} dB`,L+6,Y(MQ.psll)-5)}
+  S.jam.forEach((j,k)=>{if(j.t<t1||j.t>t2)return;c.strokeStyle=C.pink;c.setLineDash([4,4]);c.lineWidth=1;c.beginPath();c.moveTo(X(j.t),T);c.lineTo(X(j.t),H-B);c.stroke();c.setLineDash([]);
+    c.fillStyle=C.pink;c.beginPath();c.arc(X(j.t),T-10,8,0,TAU);c.fill();c.fillStyle=C.deep;c.textAlign='center';c.font='600 11px "Hanken Grotesk",sans-serif';c.fillText(k+1,X(j.t),T-6);c.font='12px "Hanken Grotesk",sans-serif'});
+  const ts=S.th0+S.perr;
+  if(S.th0>=t1&&S.th0<=t2){c.fillStyle=C.white;c.beginPath();c.moveTo(X(S.th0)-6,T-18);c.lineTo(X(S.th0)+6,T-18);c.lineTo(X(S.th0),T-6);c.fill()}
+  if(S.perr!==0&&ts>=t1&&ts<=t2){c.strokeStyle=C.white;c.lineWidth=1.5;c.beginPath();c.arc(X(ts),T-12,5,0,TAU);c.stroke();c.fillStyle=C.txt;c.textAlign='left';c.fillText('true signal',X(ts)+8,T-8)}
+}
+function drawPolar(){
+  const [c,W,H]=sizeCanvas($('plot'));geo=null;const fl=-40,cx=W/2,cy=H/2,Rr=Math.min(W/2,H/2)-24;
+  c.strokeStyle=C.grid;c.fillStyle=C.txt;c.textAlign='left';
+  for(let v=0;v>=fl;v-=10){const r=Rr*(1-v/fl);c.beginPath();c.arc(cx,cy,Math.max(r,.1),0,TAU);c.stroke();if(v>fl)c.fillText(v+' dB',cx+r*Math.SQRT1_2+4,cy+r*Math.SQRT1_2+12)}
+  for(let a=0;a<360;a+=30){c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Rr*Math.sin(a*RAD),cy-Rr*Math.cos(a*RAD));c.stroke()}
+  c.textAlign='center';[[0,'0° (array axis)'],[90,'90°'],[180,'180°']].forEach(([a,s])=>c.fillText(s,cx+(Rr+13)*Math.sin(a*RAD),cy-(Rr+13)*Math.cos(a*RAD)+4));
+  const tr=(P,col,w)=>{if(!P)return;let mx=0;for(const v of P)mx=Math.max(mx,v);c.strokeStyle=col;c.lineWidth=w;for(const sg of[1,-1]){c.beginPath();for(let i=0;i<ND;i+=2){const r=Rr*Math.max(0,1-db(P[i]/mx)/fl),t=THD[i]*RAD,x=cx+sg*r*Math.sin(t),y=cy-r*Math.cos(t);i?c.lineTo(x,y):c.moveTo(x,y)}c.stroke()}};
+  const adaptOn=A&&A.PA&&S.alg!=='conv';tr(PQ,adaptOn?'rgba(143,211,255,.5)':C.sky,adaptOn?1:1.4);if(adaptOn)tr(A.PA,C.pink,1.3);
+  c.setLineDash([4,4]);c.strokeStyle=C.pink;S.jam.forEach(j=>{c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Rr*Math.sin(j.t*RAD),cy-Rr*Math.cos(j.t*RAD));c.stroke()});c.setLineDash([]);
+}
+function drawStrip(){const [c,W,H]=sizeCanvas($('strip'));const w=W/S.N,mx=Math.max(...amp,1e-9);for(let i=0;i<S.N;i++){const on=amp[i]>0,h=on?6+(H-10)*amp[i]/mx:5;c.fillStyle=on?C.sky:'rgba(143,211,255,.18)';c.fillRect(i*w+w*.12,H-h-2,Math.max(1,w*.76),h)}}
+function drawSinr(){
+  const [c,W,H]=sizeCanvas($('sinrc'));const L=40,R=8,T=8,B=22;if(!A||A.hist.length<2){c.fillStyle=C.txt;c.fillText('Press play to start the simulation',L,H/2);return}
+  const h=A.hist,k0=h[0][0],k1=h[h.length-1][0];let hi=-Infinity,lo=Infinity;for(const r of h)for(let i=1;i<4;i++){hi=Math.max(hi,r[i]);lo=Math.min(lo,r[i])}
+  hi=Math.ceil((hi+2)/5)*5;lo=Math.floor((Math.max(lo,hi-60)-2)/5)*5;
+  const X=k=>L+(k-k0)/((k1-k0)||1)*(W-L-R),Y=v=>T+(hi-Math.max(lo,v))/(hi-lo)*(H-T-B);
+  c.strokeStyle=C.grid;c.fillStyle=C.txt;c.textAlign='right';const stp=(hi-lo)>30?10:5;for(let v=lo;v<=hi;v+=stp){c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-R,Y(v));c.stroke();c.fillText(v,L-5,Y(v)+4)}
+  c.textAlign='left';c.fillText(`snapshot ${k0.toLocaleString()}`,L,H-5);c.textAlign='right';c.fillText(`${k1.toLocaleString()} → dB`,W-R,H-5);
+  [[3,C.white,1.2,[4,3]],[2,C.sky,1.2],[1,C.pink,1.8]].forEach(([i,col,w,d])=>{c.strokeStyle=col;c.lineWidth=w;c.setLineDash(d||[]);c.beginPath();h.forEach((r,j)=>j?c.lineTo(X(r[0]),Y(r[i])):c.moveTo(X(r[0]),Y(r[i])));c.stroke()});c.setLineDash([]);
+}
+function drawCons(id,buf){
+  const [c,W,H]=sizeCanvas($(id));const s=W/4.4,cx=W/2,cy=H/2;c.strokeStyle=C.grid;c.beginPath();c.moveTo(0,cy);c.lineTo(W,cy);c.moveTo(cx,0);c.lineTo(cx,H);c.stroke();
+  c.fillStyle='rgba(255,255,255,.9)';for(const a of[-1,1])for(const b of[-1,1]){c.beginPath();c.arc(cx+a*s/Math.SQRT2,cy-b*s/Math.SQRT2,3,0,TAU);c.fill()}
+  if(!A)return;c.fillStyle=id==='cA'?'rgba(255,92,138,.55)':'rgba(143,211,255,.55)';const m=Math.min(A.yp,600);
+  for(let o=0;o<m;o++){const x=cx+buf[2*o]*s,y=cy-buf[2*o+1]*s;if(x>-2&&x<W+2&&y>-2&&y<H+2)c.fillRect(x-1,y-1,2.2,2.2)}
+}
+function drawLive(){drawPlot();drawSinr();drawCons('cC',A?A.yc:null);drawCons('cA',A?A.ya:null);
+  if(!A)return;$('clock').textContent=A.k.toLocaleString();
+  const s=A.sinr;if(s.a!==undefined){
+    const [ea,ec]=ser();
+    $('sSi').textContent=S.alg==='conv'?'–':`${fmt(s.a,1)} dB`;
+    $('status').innerHTML='';const st=$('status');
+    const line=(t,v,b)=>{const e=document.createElement(b?'b':'span');e.textContent=v;st.append(document.createTextNode(t),e,document.createElement('br'))};
+    line('Optimum bound: ',`${fmt(s.o)} dB`);line('Adaptive: ',`${fmt(s.a)} dB (loss ${fmt(s.o-s.a)} dB)`,true);line('Conventional: ',`${fmt(s.c)} dB`);
+    $('serA').textContent=`adaptive · symbol error rate ${fmt(ea,3)}`;$('serC').textContent=`conventional · symbol error rate ${fmt(ec,3)}`;
+    S.jam.forEach((j,k)=>{const e=$('jn'+k);if(e)e.textContent=`null depth ${fmt(A.nulls[k],1)} dB · at ${fmt(j.t,1)}°`;const r=$('jt'+k);if(r&&document.activeElement!==r)r.value=j.t});
+  }
+}
+
+/* ---------- jammer list ---------- */
+function renderJam(){
+  $('jlist').innerHTML=S.jam.map((j,k)=>`<div class="jr"><span style="color:var(--pink);font-weight:600">J${k+1}</span><input type="range" id="jt${k}" min="0" max="180" step="0.5" aria-label="Jammer ${k+1} angle"><input type="number" id="ji${k}" min="0" max="60" step="5" aria-label="Jammer ${k+1} INR"><input type="number" id="jv${k}" min="-50" max="50" step="1" aria-label="Jammer ${k+1} rate"><button id="jx${k}" aria-label="Remove jammer ${k+1}">×</button><span class="jn" id="jn${k}"></span></div>`).join('');
+  S.jam.forEach((j,k)=>{$('jt'+k).value=j.t;$('ji'+k).value=j.inr;$('jv'+k).value=j.rate;
+    $('jt'+k).oninput=e=>{j.t=+e.target.value;if(!S.playing)once()};$('ji'+k).onchange=e=>{j.inr=Math.max(0,Math.min(60,+e.target.value||0));save();if(!S.playing)once()};
+    $('jv'+k).onchange=e=>{j.rate=+e.target.value||0;save()};$('jx'+k).onclick=()=>{S.jam.splice(k,1);renderJam();resetAdapt();save();if(!S.playing)once()}});
+}
+
+/* ---------- GA thinning (live) ---------- */
+let opt=null;
+function startGA(){
+  const M=S.N/2,nu=Math.max(800,16*M),Cm=new Float32Array(M*nu);for(let i=0;i<M;i++){const x=(i+.5)*S.d;for(let k=0;k<nu;k++){const u=S.u0+(1-S.u0)*k/(nu-1);Cm[i*nu+k]=2*Math.cos(TAU*x*u)}}
+  const af=new Float64Array(nu);const cost=b=>{af.fill(0);let cnt=0;for(let i=0;i<M;i++)if(b[i]){cnt++;const o=i*nu;for(let k=0;k<nu;k++)af[k]+=Cm[o+k]}let mx=0;for(let k=0;k<nu;k++){const v=Math.abs(af[k]);if(v>mx)mx=v}return cnt?db(mx/(2*cnt)):0};
+  const r=mkrng(7),pop=100;const P=[],f=[];for(let p=0;p<pop;p++){const b=new Uint8Array(M);for(let i=0;i<M;i++)b[i]=r()<.75;b[M-1]=1;P.push(b);f.push(cost(b))}
+  opt={g:0,gens:400,r,P,f,M,cost,pop};S.playing=false;syncPlay();$('bGA').textContent='Stop GA';runGA();
+}
+function runGA(){
+  if(!opt)return;const o=opt,t0=performance.now();
+  while(performance.now()-t0<26&&o.g<o.gens){
+    const {r,P,f,M,cost,pop}=o,kids=[];for(let p=0;p<pop;p++){const a=Math.floor(r()*pop),b=Math.floor(r()*pop);kids.push(Uint8Array.from(f[a]<f[b]?P[a]:P[b]))}
+    for(let p=0;p+1<pop;p+=2)if(r()<.9)for(let i=0;i<M;i++)if(r()<.5){const t=kids[p][i];kids[p][i]=kids[p+1][i];kids[p+1][i]=t}
+    for(const k of kids){for(let i=0;i<M;i++)if(r()<1/M)k[i]^=1;k[M-1]=1}
+    const fk=kids.map(cost);const el=[...f.keys()].sort((a,b)=>f[a]-f[b]).slice(0,2),wo=[...fk.keys()].sort((a,b)=>fk[b]-fk[a]).slice(0,2);wo.forEach((w,i)=>{kids[w]=P[el[i]];fk[w]=f[el[i]]});
+    o.P=kids;o.f=fk;o.g++;let bi=0;for(let i=1;i<pop;i++)if(fk[i]<fk[bi])bi=i;o.best=kids[bi];o.bv=fk[bi];
+  }
+  fromHalf(Array.from(o.best));S.label=`GA live, generation ${o.g}`;$('pre').value='';rebuild();drawStrip();drawPlot();
+  $('optlog').textContent=`Generation ${o.g}/${o.gens} · optimiser PSLL ${fmt(o.bv)} dB (array factor, |u| ≥ ${S.u0}) · ${2*o.best.reduce((s,v)=>s+v,0)} elements`;
+  if(o.g<o.gens)requestAnimationFrame(runGA);else stopGA();
+}
+function stopGA(){opt=null;$('bGA').textContent='Run GA thinning live';S.playing=true;syncPlay()}
+
+/* ---------- experiments ---------- */
+function chart(cv,{x,series,xlog,xlab,ylab,ylo,yhi}){
+  const [c,W,H]=sizeCanvas(cv);const L=44,R=10,T=10,B=34;
+  let lo=ylo??Infinity,hi=yhi??-Infinity;if(ylo===undefined||yhi===undefined)for(const s of series)for(const v of s.y)if(Number.isFinite(v)){if(ylo===undefined)lo=Math.min(lo,v);if(yhi===undefined)hi=Math.max(hi,v)}
+  if(yhi===undefined)hi=Math.ceil(hi/5)*5;if(ylo===undefined)lo=Math.floor(lo/5)*5;if(hi-lo<5)lo=hi-5;
+  const fx=xlog?Math.log10:v=>v,x0=fx(x[0]),x1=fx(x[x.length-1]);
+  const X=v=>L+(fx(v)-x0)/(x1-x0)*(W-L-R),Y=v=>T+(hi-Math.min(hi,Math.max(lo,v)))/(hi-lo)*(H-T-B);
+  c.strokeStyle=C.grid;c.fillStyle=C.txt;c.textAlign='right';const stp=(hi-lo)>40?10:(hi-lo)>12?5:1;for(let v=Math.ceil(lo/stp)*stp;v<=hi;v+=stp){c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-R,Y(v));c.stroke();c.fillText(v,L-5,Y(v)+4)}
+  c.textAlign='center';const ticks=xlog?[10,20,50,100,200,500,1000,2000,5000].filter(v=>v>=x[0]&&v<=x[x.length-1]):Array.from({length:7},(_,i)=>x[0]+i*(x[x.length-1]-x[0])/6);
+  ticks.forEach(v=>{c.beginPath();c.moveTo(X(v),T);c.lineTo(X(v),H-B);c.stroke();c.fillText(xlog?v:fmt(v,Math.abs(x[x.length-1])<10?2:0),X(v),H-B+15)});
+  c.fillText(xlab,(L+W-R)/2,H-3);c.save();c.translate(11,(T+H-B)/2);c.rotate(-Math.PI/2);c.fillText(ylab,0,0);c.restore();
+  for(const s of series){c.strokeStyle=s.c;c.lineWidth=s.w||1.6;c.setLineDash(s.d||[]);c.beginPath();let f=true;s.y.forEach((v,i)=>{if(!Number.isFinite(v))return;f?c.moveTo(X(x[i]),Y(v)):c.lineTo(X(x[i]),Y(v));f=false});c.stroke();c.setLineDash([]);
+    if(s.dots){c.fillStyle=s.c;s.y.forEach((v,i)=>{if(Number.isFinite(v)){c.beginPath();c.arc(X(x[i]),Y(v),3,0,TAU);c.fill()}})}}
+}
+let job=null;
+function runJob(gen,btn,label){if(job)return;job={gen,btn,label};btn.disabled=true;const step=()=>{const t0=performance.now();let r;while(performance.now()-t0<30){r=job.gen.next();if(r.done)break}
+  if(r.done){btn.disabled=false;btn.textContent=job.label;job=null}else{btn.textContent=`Running… ${Math.round(100*r.value)}%`;requestAnimationFrame(step)}};step()}
+
+function* exp1(){
+  const n=G.n,sc=scene(),[Ir,Ii]=trainingR(sc,false,0),[zr,zi]=csolve(n,Ir,Ii,G.a0r,G.a0i),sopt=wha(G.a0r,G.a0i,zr,zi)[0];
+  const Ks=[...new Set(Array.from({length:12},(_,i)=>Math.round((n+2)*Math.pow(10*n/(n+2),i/11))))],T=20,r=mkrng(99);
+  const g=()=>{let u=r()||1e-12;return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*r())};
+  const sj=S.jam.map(j=>Math.sqrt(10**(j.inr/10)/2)),h=Math.SQRT1_2,emp=[],empL=[],th=[];
+  const rho=(wr,wi)=>{const gg=mag2(wha(wr,wi,G.a0r,G.a0i));let pw=0;for(let p=0;p<n;p++)pw+=wr[p]**2+wi[p]**2;sc.J.forEach((v,j)=>pw+=10**(S.jam[j].inr/10)*mag2(wha(wr,wi,v[0],v[1])));return gg/pw/sopt};
+  let done=0;
+  for(const K of Ks){let acc=0,accL=0;
+    for(let t=0;t<T;t++){
+      const Xr=new Float64Array(n*K),Xi=new Float64Array(n*K);
+      for(let q=0;q<K;q++){const gj=S.jam.map((_,j)=>[sj[j]*g(),sj[j]*g()]);for(let p=0;p<n;p++){let vr=h*g(),vi=h*g();sc.J.forEach(([ar,ai],j)=>{vr+=ar[p]*gj[j][0]-ai[p]*gj[j][1];vi+=ar[p]*gj[j][1]+ai[p]*gj[j][0]});Xr[p*K+q]=vr;Xi[p*K+q]=vi}}
+      const Rr=new Float64Array(n*n),Ri=new Float64Array(n*n);
+      for(let p=0;p<n;p++)for(let q=p;q<n;q++){let sr=0,si=0;const po=p*K,qo=q*K;for(let t2=0;t2<K;t2++){sr+=Xr[po+t2]*Xr[qo+t2]+Xi[po+t2]*Xi[qo+t2];si+=Xi[po+t2]*Xr[qo+t2]-Xr[po+t2]*Xi[qo+t2]}Rr[p*n+q]=sr/K;Ri[p*n+q]=si/K;Rr[q*n+p]=sr/K;Ri[q*n+p]=-si/K}
+      let [wr,wi]=csolve(n,Rr,Ri,G.a0r,G.a0i);acc+=rho(wr,wi);
+      const Lr=Float64Array.from(Rr);for(let p=0;p<n;p++)Lr[p*n+p]+=10;[wr,wi]=csolve(n,Lr,Ri,G.a0r,G.a0i);accL+=rho(wr,wi);
+      done++;yield done/(Ks.length*T);
+    }
+    emp.push(pdb(acc/T));empL.push(pdb(accL/T));th.push(pdb((K+2-n)/(K+1)));
+  }
+  chart($('c1'),{x:Ks,xlog:true,xlab:`snapshots K  (N = ${n} active elements)`,ylab:'mean SINR / optimum (dB)',yhi:0,series:[{y:th,c:C.white,d:[5,4]},{y:emp,c:C.pink,dots:1},{y:empL,c:C.sky,dots:1}]});
+  const i2=Ks.reduce((b,k,i)=>Math.abs(k-2*n)<Math.abs(Ks[b]-2*n)?i:b,0),dev=Math.max(...emp.map((v,i)=>Math.abs(v-th[i])));
+  const r1=$('r1');r1.innerHTML='';const b=document.createElement('b');b.textContent=`Simulation matches RMB theory to within ${fmt(dev)} dB`;
+  r1.append(b,document.createTextNode(` at every K. At K ≈ 2N (${Ks[i2]}): simulated ${fmt(emp[i2])} dB vs theory ${fmt(th[i2])} dB. With 10 dB loading, the same K costs only ${fmt(-empL[i2])} dB.`));
+}
+function* exp2(){
+  const inr=10**((S.jam[0]?S.jam[0].inr:30)/10),snr=1,ths=Array.from({length:721},(_,i)=>i*.25);
+  const full={xs:Float64Array.from({length:S.N},(_,i)=>xpos(i)),tp:new Float64Array(S.N).fill(1)},thin={xs:G.xs,tp:G.tp};
+  const res={};
+  for(const [key,ar] of Object.entries({thin,full})){
+    const [a0r,a0i]=steer(S.th0,ar.xs),n=ar.xs.length;let den=0;for(let p=0;p<n;p++)den+=ar.tp[p]*(a0r[p]**2+a0i[p]**2);
+    const wr=ar.tp.map((t,p)=>t*a0r[p]/den),wi=ar.tp.map((t,p)=>t*a0i[p]/den);let ww=0;for(let p=0;p<n;p++)ww+=wr[p]**2+wi[p]**2;
+    const aa=a0r.reduce((s,v,p)=>s+v*v+a0i[p]**2,0),cv=[],op=[];
+    for(const t of ths){const [jr,ji]=steer(t,ar.xs);const jj=jr.reduce((s,v,p)=>s+v*v+ji[p]**2,0);const c=mag2(wha(a0r,a0i,jr,ji));
+      op.push(pdb(snr*(aa-inr*c/(1+inr*jj))));cv.push(pdb(snr/(ww+inr*mag2(wha(wr,wi,jr,ji)))))}
+    res[key]={cv,op,n};yield key==='thin'?.5:1;
+  }
+  chart($('c2'),{x:ths,xlab:'jammer angle θⱼ (deg)',ylab:'output SINR (dB), SNR 0 dB/element',ylo:-25,series:[{y:res.full.cv,c:'rgba(255,255,255,.55)',w:1},{y:res.thin.cv,c:C.sky,w:1.2},{y:res.full.op,c:C.white,w:1.4},{y:res.thin.op,c:C.pink,w:1.6}]});
+  const u0=Math.cos(S.th0*RAD),side=ths.map((t,i)=>Math.abs(Math.cos(t*RAD)-u0)>2.5/(S.N*S.d)&&EF(t)>0.05?i:-1).filter(i=>i>=0);
+  const med=a=>{const s=side.map(i=>a[i]).sort((x,y)=>x-y);return[s[s.length>>1],s[Math.floor(s.length*.1)]]};
+  const [mt,pt]=med(res.thin.cv),[mf,pf]=med(res.full.cv),[ot]=med(res.thin.op),[of]=med(res.full.op);
+  const r2=$('r2');r2.innerHTML='';const b=document.createElement('b');b.textContent=`Without adaptation, the thinned array is ${fmt(mf-mt,1)} dB worse at the median jammer angle and ${fmt(pf-pt,1)} dB worse at the 10th percentile.`;
+  r2.append(b,document.createTextNode(` With optimum weights the gap is ${fmt(of-ot,2)} dB, which equals the array gain 10·log₁₀(${res.full.n}/${res.thin.n}) = ${fmt(pdb(res.full.n/res.thin.n),2)} dB. Statistics cover jammer angles outside the main lobe; INR ${fmt(pdb(inr),0)} dB.`));
+}
+function* exp3(){
+  const snr=10**(+$('x3snr').value/10),n=G.n,hp=MQ.hpbw,ds=Array.from({length:41},(_,i)=>i/40*1.2*hp);
+  const sc0=scene();const [Ir,Ii]=trainingR(sc0,false,0);const out={mv:[],mp:[],ml:[],cv:[]};
+  for(const dl of ds){
+    const as=steer(S.th0+dl),sc={as,J:sc0.J};
+    const Tr=Float64Array.from(Ir),Ti=Float64Array.from(Ii);for(let p=0;p<n;p++)for(let q=0;q<n;q++){Tr[p*n+q]+=snr*(as[0][p]*as[0][q]+as[1][p]*as[1][q]);Ti[p*n+q]+=snr*(as[1][p]*as[0][q]-as[0][p]*as[1][q])}
+    out.mv.push(pdb(sinrOf(...mvdrW(Ir,Ii,0),sc,snr)));out.mp.push(pdb(sinrOf(...mvdrW(Tr,Ti,0),sc,snr)));out.ml.push(pdb(sinrOf(...mvdrW(Tr,Ti,10),sc,snr)));out.cv.push(pdb(sinrOf(G.wcr,G.wci,sc,snr)));
+    yield ds.indexOf(dl)/ds.length;
+  }
+  const xs=ds.map(v=>v/hp);
+  chart($('c3'),{x:xs,xlab:'pointing error δ / HPBW',ylab:'output SINR (dB)',series:[{y:out.cv,c:'rgba(255,255,255,.4)',w:1},{y:out.ml,c:C.sky},{y:out.mp,c:C.pink},{y:out.mv,c:C.white,d:[5,4]}]});
+  const i=xs.findIndex(v=>v>=.1);const r3=$('r3');r3.innerHTML='';const b=document.createElement('b');b.textContent=`At a pointing error of 0.1 HPBW (${fmt(ds[i],3)}°), MPDR loses ${fmt(out.mv[i]-out.mp[i],1)} dB to signal self-nulling.`;
+  r3.append(b,document.createTextNode(` MVDR with signal-free training loses only ${fmt(out.mv[0]-out.mv[i],2)} dB, and 10 dB loading lifts MPDR only to ${fmt(out.ml[i],1)} dB (optimum ${fmt(out.mv[0],1)} dB): robustness needs signal-free training or more loading. SNR ${fmt(pdb(snr),0)} dB per element.`));
+}
+
+/* ---------- persistence ---------- */
+function save(){try{localStorage.setItem('thinlab3',JSON.stringify({...S,playing:true,amp:Array.from(amp)}))}catch(e){}}
+function load(){try{const o=JSON.parse(localStorage.getItem('thinlab3'));if(o&&o.amp&&o.amp.length===o.N){Object.assign(S,o);amp=Float64Array.from(o.amp);return true}}catch(e){}return false}
+
+/* ---------- wiring ---------- */
+function sync(){
+  $('N').value=S.N;$('d').value=S.d;$('elem').value=S.elem;$('th0').value=S.th0;$('th0v').textContent=S.th0;$('sym').checked=S.sym;$('floor').value=S.floor;
+  $('snr').value=S.snr;$('perr').value=S.perr;$('alg').value=S.alg;$('win').value=S.win;$('load').value=S.load;$('mu').value=S.mu;$('mpdr').checked=S.mpdr;$('spf').value=S.spf;
+  $('vCart').classList.toggle('on',S.view==='cart');$('vPol').classList.toggle('on',S.view==='polar');$('zFull').classList.toggle('on',!S.zoom);$('zBeam').classList.toggle('on',S.zoom);
+}
+function syncPlay(){$('play').textContent=S.playing?'Pause':'Play';$('play').classList.toggle('hot',S.playing)}
+function once(){if(G&&G.n&&A){const s=S.spf;S.spf=1;stepSim();S.spf=s;drawLive()}}
+const on=(id,ev,f)=>$(id).addEventListener(ev,f);
+on('play','click',()=>{S.playing=!S.playing;syncPlay()});
+on('reset','click',()=>{resetAdapt();drawLive()});
+on('spf','change',e=>{S.spf=+e.target.value;save()});
+on('alg','change',e=>{S.alg=e.target.value;resetAdapt();save()});
+on('win','change',e=>{S.win=+e.target.value;save()});
+on('load','change',e=>{S.load=+e.target.value;save()});
+on('mu','change',e=>{S.mu=+e.target.value;save()});
+on('mpdr','change',e=>{S.mpdr=e.target.checked;resetAdapt();save()});
+on('snr','change',e=>{S.snr=Math.max(-20,Math.min(30,+e.target.value||0));save()});
+on('perr','change',e=>{S.perr=Math.max(-3,Math.min(3,+e.target.value||0));save()});
+on('th0','input',e=>{S.th0=+e.target.value;$('th0v').textContent=S.th0;rebuild();drawPlot()});
+on('N','change',e=>{let n=Math.round(+e.target.value/2)*2;n=Math.min(160,Math.max(10,n||100));fromHalf(Array(n/2).fill(1));S.label='Full uniform array';$('pre').value='full';sync();rebuild();drawStrip()});
+on('d','change',e=>{S.d=Math.min(1.5,Math.max(0.1,+e.target.value||.5));sync();rebuild()});
+on('elem','change',e=>{S.elem=e.target.value;rebuild()});
+on('sym','change',e=>{S.sym=e.target.checked;save()});
+on('floor','change',e=>{S.floor=+e.target.value;drawPlot();save()});
+on('pre','change',e=>{const k=e.target.value;if(!k)return;S.d=.5;S.th0=90;
+  if(k==='full'){fromHalf(Array(50).fill(1));S.label='Full uniform array'}else if(k==='l1'){fromHalf(PY.l1);S.label='L1 sparse taper, 64 elements (from Python)'}
+  else{fromHalf(PY[k].split('').map(Number));S.label={ga:'GA, 78 elements (from Python)',rnd:'Random thinning, 78 elements (from Python)',cvx:'Convex relaxation, 78 elements (from Python)'}[k]}
+  sync();rebuild();drawStrip()});
+on('bGA','click',()=>opt?stopGA():startGA());
+on('jAdd','click',()=>{if(S.jam.length<6){S.jam.push({t:S.th0+(S.jam.length%2?-30:30),inr:30,rate:0});renderJam();resetAdapt();save()}});
+on('vCart','click',()=>{S.view='cart';sync();drawPlot();save()});on('vPol','click',()=>{S.view='polar';sync();drawPlot();save()});
+on('zFull','click',()=>{S.zoom=false;sync();drawPlot();save()});on('zBeam','click',()=>{S.zoom=true;sync();drawPlot();save()});
+const pl=$('plot');let dragJ=-1;
+const thAt=e=>{if(!geo)return null;const r=pl.getBoundingClientRect(),x=e.clientX-r.left;const t=geo.t1+(x-geo.L)/(r.width-geo.L-geo.R)*(geo.t2-geo.t1);return Math.min(179.5,Math.max(.5,Math.round(t*2)/2))};
+const hitJ=e=>{if(!geo)return-1;const r=pl.getBoundingClientRect(),x=e.clientX-r.left;let best=-1,bd=10;S.jam.forEach((j,k)=>{const dd=Math.abs(geo.X(j.t)-x);if(dd<bd){bd=dd;best=k}});return best};
+pl.addEventListener('pointerdown',e=>{if(S.view!=='cart')return;const k=hitJ(e);if(k>=0){dragJ=k;pl.setPointerCapture(e.pointerId)}else{const t=thAt(e);if(t!==null&&S.jam.length<6){S.jam.push({t,inr:30,rate:0});renderJam();save();if(!S.playing)once()}}});
+pl.addEventListener('pointermove',e=>{if(dragJ<0)return;const t=thAt(e);if(t!==null){S.jam[dragJ].t=t;if(!S.playing)once()}});
+pl.addEventListener('pointerup',()=>{if(dragJ>=0){dragJ=-1;save()}});
+pl.addEventListener('dblclick',e=>{const k=hitJ(e);if(k>=0){S.jam.splice(k,1);renderJam();resetAdapt();save()}});
+$('strip').addEventListener('pointerdown',e=>{const r=$('strip').getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*S.N);if(i<0||i>=S.N)return;const v=amp[i]>0?0:1;amp[i]=v;if(S.sym)amp[S.N-1-i]=v;S.label='Hand-edited design';$('pre').value='';rebuild();drawStrip()});
+on('x1','click',()=>G&&G.n&&runJob(exp1(),$('x1'),'Run 20 Monte Carlo trials per K'));
+on('x2','click',()=>G&&G.n&&runJob(exp2(),$('x2'),'Sweep one jammer over 0–180°'));
+on('x3','click',()=>G&&G.n&&runJob(exp3(),$('x3'),'Sweep pointing error'));
+function showTab(t){S.tab=t;$('live').style.display=t==='live'?'':'none';$('exp').style.display=t==='exp'?'block':'none';$('tLive').classList.toggle('on',t==='live');$('tExp').classList.toggle('on',t==='exp');if(t==='live')requestAnimationFrame(()=>{drawLive();drawStrip()})}
+on('tLive','click',()=>{location.hash='live';showTab('live')});on('tExp','click',()=>{location.hash='experiments';showTab('exp')});
+window.addEventListener('hashchange',()=>showTab(location.hash==='#experiments'?'exp':'live'));
+const ro=new ResizeObserver(()=>{if(S.tab==='live'){drawLive();drawStrip()}});ro.observe(pl);
+
+function loop(){
+  if(S.playing&&S.tab==='live'&&G&&G.n&&A&&!opt){moveJammers();stepSim();drawLive()}
+  requestAnimationFrame(loop);
+}
+if(!load())fromHalf(PY.ga.split('').map(Number));
+const pv=S.label.startsWith('GA, 78')?'ga':'';$('pre').value=pv;
+sync();syncPlay();renderJam();rebuild();drawStrip();showTab(location.hash==='#experiments'?'exp':'live');
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

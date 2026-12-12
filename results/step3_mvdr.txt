@@ -1,0 +1,24 @@
+Step 3 - MVDR, look 90.0 deg, jammers at [72.0, 97.0, 130.0] deg, INR 30.0 dB, SNR 0.0 dB per element
+
+Full array (100 el.)
+  quiescent response at jammers (dB):   -33.5,   -36.4,   -46.0
+  MVDR exact-R null depth      (dB):  -133.6,  -136.5,  -146.4
+  MVDR SMI (K=200) null depth  (dB):   -76.8,   -76.6,   -81.7
+  SINR: no-jammer optimum  20.00 dB | quiescent   1.46 dB | MVDR  20.00 dB | loss vs optimum  0.00 dB | SMI K=200  19.51 dB
+
+GA-thinned (78 el.)
+  quiescent response at jammers (dB):   -42.1,   -36.3,   -21.2
+  MVDR exact-R null depth      (dB):  -158.0,  -133.4,  -118.9
+  MVDR SMI (K=200) null depth  (dB):   -75.7,   -73.3,   -71.2
+  SINR: no-jammer optimum  18.92 dB | quiescent  -9.02 dB | MVDR  18.89 dB | loss vs optimum  0.03 dB | SMI K=200  18.49 dB
+
+Random-thinned (78 el.)
+  quiescent response at jammers (dB):   -37.6,   -30.9,   -19.6
+  MVDR exact-R null depth      (dB):  -129.5,  -125.3,  -116.8
+  MVDR SMI (K=200) null depth  (dB):   -74.3,   -76.5,   -69.2
+  SINR: no-jammer optimum  18.92 dB | quiescent -10.82 dB | MVDR  18.86 dB | loss vs optimum  0.06 dB | SMI K=200  18.43 dB
+
+
+SMI (sample covariance, diagonal loading 1x noise) - mean SINR loss (dB) vs snapshots K
+  Full array (100 el.): K=109: 0.77, K=137: 0.65, K=171: 0.57, K=214: 0.46, K=268: 0.39, K=335: 0.32, K=419: 0.26, K=524: 0.21, K=655: 0.16, K=819: 0.14, K=1024: 0.11, K=1280: 0.09, K=1600: 0.08, K=2000: 0.06
+  GA-thinned (78 el.): K=109: 0.65, K=137: 0.55, K=171: 0.46, K=214: 0.39, K=268: 0.31, K=335: 0.26, K=419: 0.20, K=524: 0.17, K=655: 0.14, K=819: 0.11, K=1024: 0.09, K=1280: 0.07, K=1600: 0.06, K=2000: 0.04
